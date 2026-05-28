@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Chess Puzzle Trainer — concept demo. Solve structured puzzle packs with feedback, progress tracking, and explanations." />
+  <title>Chess Puzzle Trainer — Concept Demo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Crimson+Pro:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Chessboard.js + chess.js (via CDN) -->
+  <link rel="stylesheet" href="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.css" />
+  <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+  <script src="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['"Crimson Pro"', 'Georgia', 'serif'],
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            cream: '#faf6ef',
+            ink: '#1a1a1a',
+            mute: '#6b6b6b',
+            board: { light: '#f0d9b5', dark: '#b58863' },
+            forest: { 600: '#5a8a4a', 700: '#4a7a3a', 800: '#3a5a2e' },
+            wood: '#b58863',
+            danger: '#c64545',
+            success: '#4a7a3a',
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body { font-family: 'Inter', system-ui, sans-serif; background: #faf6ef; color: #1a1a1a; }
+    .font-display { font-family: 'Crimson Pro', Georgia, serif; letter-spacing: -0.01em; }
+    .hidden { display: none !important; }
+    /* Chessboard container sizing */
+    #board { max-width: 100%; }
+    .board-container { max-width: min(520px, 90vw); margin: 0 auto; }
+    /* Status pill animations */
+    .pulse-correct { animation: pulse-green 0.6s ease-out; }
+    .pulse-wrong { animation: pulse-red 0.6s ease-out; }
+    @keyframes pulse-green {
+      0% { transform: scale(0.95); }
+      50% { transform: scale(1.05); }
+      100% { transform: scale(1); }
+    }
+    @keyframes pulse-red {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-4px); }
+      75% { transform: translateX(4px); }
+    }
+    /* MC option hover */
+    .mc-option { transition: all 0.2s ease; }
+    .mc-option:hover:not(:disabled) { transform: translateX(4px); border-color: #5a8a4a; }
+    .mc-option.correct { background: #e8f3e0; border-color: #4a7a3a; color: #2a4a1e; }
+    .mc-option.incorrect { background: #fce8e8; border-color: #c64545; color: #6a2a2a; }
+  </style>
+</head>
+<body class="overflow-x-hidden">
+
+  <!-- ============ HEADER ============ -->
+  <header class="sticky top-0 z-50 bg-cream/95 backdrop-blur-md border-b border-ink/10">
+    <div class="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
+      <button onclick="goHome()" class="flex items-center gap-2.5 group">
+        <span class="text-2xl">♞</span>
+        <span class="font-display font-700 text-xl">Chess Puzzle Trainer <span class="text-mute font-500 text-sm">· demo</span></span>
+      </button>
+      <div class="flex items-center gap-6 text-sm">
+        <span id="auth-state" class="text-mute">Demo session · Robert</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- ============ VIEW: PACK BROWSER ============ -->
+  <div id="view-packs">
+    <!-- Hero -->
+    <section class="px-6 py-10 max-w-6xl mx-auto">
+      <p class="text-forest-700 font-medium uppercase tracking-widest text-xs mb-3">Concept demo · for Robert</p>
+      <h1 class="font-display font-700 text-4xl md:text-5xl mb-3">Train sharp tactics, one puzzle at a time.</h1>
+      <p class="text-mute text-lg max-w-2xl">A working preview of the puzzle trainer. Real chess engine, real puzzle validation, working feedback. Click any pack to try it.</p>
+    </section>
+
+    <!-- Filter bar (decorative for demo) -->
+    <section class="px-6 max-w-6xl mx-auto mb-6">
+      <div class="flex flex-wrap items-center gap-3 text-sm">
+        <span class="text-mute font-medium">Filter:</span>
+        <button class="px-4 py-2.5 rounded-full bg-forest-700 text-white font-medium">All</button>
+        <button class="px-4 py-2.5 rounded-full bg-white border border-ink/10 hover:border-forest-700 transition">Mate in 1</button>
+        <button class="px-4 py-2.5 rounded-full bg-white border border-ink/10 hover:border-forest-700 transition">Forks</button>
+        <button class="px-4 py-2.5 rounded-full bg-white border border-ink/10 hover:border-forest-700 transition">Tactics</button>
+        <button class="px-4 py-2.5 rounded-full bg-white border border-ink/10 hover:border-forest-700 transition">Endgames</button>
+        <span class="ml-auto text-mute text-xs">Showing 4 packs</span>
+      </div>
+    </section>
+
+    <!-- Categories -->
+    <section class="px-6 max-w-6xl mx-auto pb-20 space-y-12">
+
+      <!-- Category: Tactics -->
+      <div>
+        <div class="flex items-baseline justify-between mb-4">
+          <h2 class="font-display font-600 text-2xl">Tactics</h2>
+          <span class="text-mute text-sm">3 packs</span>
+        </div>
+        <div class="grid md:grid-cols-3 gap-4" id="packs-tactics"></div>
+      </div>
+
+      <!-- Category: Endgames -->
+      <div>
+        <div class="flex items-baseline justify-between mb-4">
+          <h2 class="font-display font-600 text-2xl">Endgames</h2>
+          <span class="text-mute text-sm">1 pack</span>
+        </div>
+        <div class="grid md:grid-cols-3 gap-4" id="packs-endgames"></div>
+      </div>
+
+    </section>
+  </div>
+
+  <!-- ============ VIEW: PUZZLE PLAYER ============ -->
+  <div id="view-puzzle" class="hidden">
+    <section class="max-w-4xl mx-auto px-6 py-6">
+
+      <!-- Top bar -->
+      <div class="flex items-center justify-between mb-6">
+        <button onclick="goHome()" class="text-mute hover:text-ink transition flex items-center gap-1.5 text-sm font-medium py-4 px-3 -mx-3 -my-1 rounded-lg hover:bg-ink/5">
+          ← Back to packs
+        </button>
+        <div id="progress-bar" class="text-sm text-mute">Puzzle <span id="puzzle-num" class="font-bold text-ink">1</span> of <span id="puzzle-total">3</span></div>
+        <div class="text-sm text-mute">⏱️ <span id="timer">0:00</span></div>
+      </div>
+
+      <!-- Pack title -->
+      <h1 id="pack-title" class="font-display font-700 text-3xl mb-1">Pack name</h1>
+      <p id="pack-meta" class="text-mute text-sm mb-6">Lesson 12 · Tactics</p>
+
+      <!-- Puzzle area -->
+      <div class="grid lg:grid-cols-12 gap-8 items-start">
+
+        <!-- Left: Board OR multiple choice -->
+        <div class="lg:col-span-7">
+
+          <!-- Move-based: Board -->
+          <div id="move-puzzle">
+            <div class="board-container bg-white p-3 rounded-2xl border border-ink/10 shadow-sm">
+              <div id="board"></div>
+            </div>
+          </div>
+
+          <!-- Multiple choice -->
+          <div id="mc-puzzle" class="hidden">
+            <div class="bg-white p-6 rounded-2xl border border-ink/10 shadow-sm">
+              <div id="mc-position" class="board-container mb-6"></div>
+              <p id="mc-question" class="font-display font-600 text-xl mb-4"></p>
+              <div id="mc-options" class="space-y-2"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Prompt + status + controls -->
+        <div class="lg:col-span-5">
+          <div class="bg-white p-6 rounded-2xl border border-ink/10 sticky top-24">
+            <p class="text-xs text-forest-700 font-medium uppercase tracking-widest mb-2" id="puzzle-side">White to move</p>
+            <h3 class="font-display font-600 text-xl mb-4" id="puzzle-prompt">Find the best move.</h3>
+
+            <!-- Status -->
+            <div id="status" class="mb-4 hidden">
+              <div id="status-pill" class="px-4 py-3 rounded-xl font-semibold text-center"></div>
+              <p id="explanation" class="mt-3 text-sm text-mute leading-relaxed hidden"></p>
+            </div>
+
+            <!-- Controls -->
+            <div class="space-y-2" id="controls">
+              <button id="btn-retry" onclick="retryPuzzle()" class="hidden w-full bg-white border-2 border-ink/10 hover:border-forest-700 hover:bg-forest-700/5 font-semibold py-2.5 rounded-xl transition">
+                Retry
+              </button>
+              <button id="btn-show" onclick="showAnswer()" class="w-full bg-white border-2 border-ink/10 hover:border-wood text-ink font-semibold py-2.5 rounded-xl transition">
+                Show answer
+              </button>
+              <button id="btn-next" onclick="nextPuzzle()" class="hidden w-full bg-forest-700 hover:bg-forest-800 text-white font-semibold py-2.5 rounded-xl transition">
+                Next puzzle →
+              </button>
+            </div>
+
+            <!-- Pack progress -->
+            <div class="mt-6 pt-6 border-t border-ink/10">
+              <div class="flex justify-between text-xs text-mute mb-2">
+                <span>Pack progress</span>
+                <span id="progress-text">0 / 3</span>
+              </div>
+              <div class="h-2 bg-ink/5 rounded-full overflow-hidden">
+                <div id="progress-fill" class="h-full bg-forest-700 transition-all duration-500" style="width: 0%"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ============ VIEW: PACK COMPLETE ============ -->
+  <div id="view-done" class="hidden">
+    <section class="max-w-2xl mx-auto px-6 py-20 text-center">
+      <div class="text-6xl mb-6">🏆</div>
+      <h1 class="font-display font-700 text-4xl mb-4">Pack complete.</h1>
+      <p class="text-mute text-lg mb-8" id="done-summary">You finished the pack. Here's how you did:</p>
+      <div class="grid grid-cols-3 gap-4 mb-10 max-w-md mx-auto">
+        <div class="bg-white p-4 rounded-xl border border-ink/10">
+          <div class="font-display font-700 text-3xl text-forest-700" id="stat-correct">0</div>
+          <div class="text-mute text-sm mt-1">Correct</div>
+        </div>
+        <div class="bg-white p-4 rounded-xl border border-ink/10">
+          <div class="font-display font-700 text-3xl" id="stat-accuracy">0%</div>
+          <div class="text-mute text-sm mt-1">Accuracy</div>
+        </div>
+        <div class="bg-white p-4 rounded-xl border border-ink/10">
+          <div class="font-display font-700 text-3xl" id="stat-time">0:00</div>
+          <div class="text-mute text-sm mt-1">Time</div>
+        </div>
+      </div>
+      <div id="review-mistakes-prompt" class="hidden bg-white p-6 rounded-2xl border border-ink/10 mb-6 text-left max-w-md mx-auto">
+        <p class="font-display font-600 text-lg mb-2">📌 You missed <span id="missed-count">0</span> puzzle(s).</p>
+        <p class="text-mute text-sm mb-4">They've been added to your <strong>Review Mistakes</strong> list. Want to retry them now?</p>
+        <button onclick="reviewMistakes()" class="w-full bg-wood hover:bg-wood/80 text-white font-semibold py-2.5 rounded-xl transition">Review mistakes →</button>
+      </div>
+      <button onclick="goHome()" class="text-mute hover:text-ink underline">← Back to packs</button>
+    </section>
+  </div>
+
+  <!-- ============ FOOTER ============ -->
+  <footer class="border-t border-ink/10 bg-white/50">
+    <div class="max-w-6xl mx-auto px-6 py-8 text-sm text-mute text-center">
+      <p>This is a working concept demo built for Robert's chess puzzle trainer brief — real chess engine (chess.js), real puzzle validation, real interactions. Final build would integrate with Wix, add user accounts, Stripe paywall, admin panel, and analytics.</p>
+    </div>
+  </footer>
+
+  <!-- ============ APP LOGIC ============ -->
+  <script>
+    // ============ SAMPLE DATA ============
+    const PACKS = [
+      {
+        id: 'mate-in-1',
+        name: 'Mate in 1',
+        category: 'tactics',
+        description: 'Find the checkmate in a single move. Sharpens pattern recognition.',
+        lessonNumber: 12,
+        tag: 'Tactics',
+        isFree: true,
+        youtubeId: null,
+        puzzles: [
+          {
+            type: 'move',
+            fen: '6k1/5ppp/8/8/8/8/8/R6K w - - 0 1',
+            solution: 'a1a8',
+            prompt: 'White to move. Find the mate in 1.',
+            explanation: 'Ra8# delivers checkmate. The black king has no escape — the f7, g7, and h7 squares are all blocked by its own pawns, and the rook covers the entire 8th rank.'
+          },
+          {
+            type: 'move',
+            fen: '6k1/5ppp/8/8/8/8/8/Q6K w - - 0 1',
+            solution: 'a1a8',
+            prompt: 'White to move. Find the mate in 1.',
+            explanation: 'Qa8# is mate. Same back-rank pattern — the queen controls the entire 8th rank, and the king\'s own pawns block every escape square.'
+          },
+          {
+            type: 'move',
+            fen: '6rk/6pn/8/6N1/8/8/8/7K w - - 0 1',
+            solution: 'g5f7',
+            prompt: 'White to move. Find the mate in 1.',
+            explanation: 'Nf7# is a smothered mate. The knight delivers check, and Black\'s king on h8 has nowhere to escape — its own rook, pawn, and knight cover every adjacent square. None of those pieces can capture the knight either.'
+          },
+        ]
+      },
+      {
+        id: 'piece-safety',
+        name: 'Piece Safety',
+        category: 'tactics',
+        description: 'Multiple-choice questions about which pieces are safe — train your board vision.',
+        lessonNumber: 8,
+        tag: 'Visualization',
+        isFree: true,
+        youtubeId: 'dQw4w9WgXcQ',
+        puzzles: [
+          {
+            type: 'mc',
+            fen: 'r3k2r/pppq1ppp/2n5/2b1p3/2P1P3/2N2N2/PPP3PP/R1BQK2R b KQkq - 0 1',
+            question: 'Is the bishop on c5 safe?',
+            options: [
+              { text: 'Yes — it\'s not attacked by anything.', correct: true },
+              { text: 'No — the pawn on c4 attacks it.', correct: false },
+              { text: 'No — the knight on f3 attacks it.', correct: false },
+              { text: 'No — multiple white pieces attack c5.', correct: false },
+            ],
+            explanation: 'The bishop on c5 is not attacked. Pawns capture diagonally — the c4 pawn threatens b5 and d5, not c5. The knight on f3 covers d4 and e5, but not c5. The bishop is undefended but unattacked — safe for now.'
+          },
+          {
+            type: 'mc',
+            fen: 'r3k2r/pp3ppp/2n2n2/q1pp4/3P4/2N2N2/PP2PPPP/R1BQKB1R b KQkq - 0 1',
+            question: 'White just played d2-d4. What is Black\'s best response?',
+            options: [
+              { text: 'Capture: cxd4 — wins a pawn.', correct: false },
+              { text: 'Capture: Nxd4 — develops the knight while taking the pawn.', correct: false },
+              { text: 'Black should NOT capture — the d-pawn is defended and capturing loses material.', correct: true },
+              { text: 'Black should ignore d4 and develop the bishop on f8.', correct: false },
+            ],
+            explanation: 'The d4 pawn is defended by the c3 knight. cxd4 → Nxd4, and Black has lost a piece. Nxd4 → Nxd4 cxd4, and Black has lost a knight for a pawn. The right move is to develop, not capture.'
+          },
+        ]
+      },
+      {
+        id: 'forks',
+        name: 'Knight Forks',
+        category: 'tactics',
+        description: 'The knight\'s most lethal trick: attacking two pieces at once.',
+        lessonNumber: 18,
+        tag: 'Tactics',
+        isFree: false,
+        youtubeId: null,
+        puzzles: []
+      },
+      {
+        id: 'rook-endings',
+        name: 'Rook Endgames Basics',
+        category: 'endgames',
+        description: 'Lucena, Philidor, and the rook-pawn fundamentals every player must know.',
+        lessonNumber: 24,
+        tag: 'Endgames',
+        isFree: false,
+        youtubeId: null,
+        puzzles: []
+      }
+    ];
+
+    // ============ STATE ============
+    let state = {
+      currentPack: null,
+      currentPuzzleIndex: 0,
+      board: null,
+      game: null,
+      mistakes: [],
+      correctCount: 0,
+      attemptedCount: 0,
+      startTime: null,
+      timerInterval: null,
+      currentAttemptHadMistake: false,
+      reviewMode: false,
+      reviewQueue: [],
+    };
+
+    // ============ INITIALIZATION ============
+    function init() {
+      renderPacks();
+    }
+
+    function renderPacks() {
+      const tacticsContainer = document.getElementById('packs-tactics');
+      const endgamesContainer = document.getElementById('packs-endgames');
+      tacticsContainer.innerHTML = '';
+      endgamesContainer.innerHTML = '';
+      PACKS.forEach(pack => {
+        const card = createPackCard(pack);
+        if (pack.category === 'tactics') tacticsContainer.appendChild(card);
+        else endgamesContainer.appendChild(card);
+      });
+    }
+
+    function createPackCard(pack) {
+      const div = document.createElement('div');
+      const isPlayable = pack.puzzles && pack.puzzles.length > 0;
+      const lockBadge = pack.isFree
+        ? '<span class="bg-forest-700/10 text-forest-700 text-xs font-bold px-2.5 py-1 rounded-full">Free</span>'
+        : '<span class="bg-wood/15 text-wood text-xs font-bold px-2.5 py-1 rounded-full">🔒 Premium</span>';
+      const youtubeBadge = pack.youtubeId
+        ? '<span class="bg-red-500/10 text-red-600 text-xs font-bold px-2.5 py-1 rounded-full ml-2">▶ Lesson</span>'
+        : '';
+      const ctaText = isPlayable ? 'Start →' : (pack.isFree ? 'Coming soon' : 'Unlock with subscription');
+      const ctaClass = isPlayable
+        ? 'bg-ink hover:bg-forest-800 text-white'
+        : 'bg-ink/5 text-mute cursor-not-allowed';
+
+      div.className = `bg-white p-6 rounded-2xl border border-ink/10 hover:border-forest-700/30 hover:shadow-md transition cursor-pointer group ${!isPlayable ? 'opacity-75' : ''}`;
+      div.innerHTML = `
+        <div class="flex items-start justify-between mb-3">
+          <div class="flex flex-wrap items-center gap-2">
+            ${lockBadge}
+            ${youtubeBadge}
+          </div>
+          <span class="text-mute text-xs">Lesson ${pack.lessonNumber}</span>
+        </div>
+        <h3 class="font-display font-700 text-xl mb-2 group-hover:text-forest-700 transition">${pack.name}</h3>
+        <p class="text-mute text-sm mb-4 leading-relaxed">${pack.description}</p>
+        <div class="flex items-center justify-between">
+          <span class="text-xs text-mute">${pack.puzzles?.length || 0} puzzle${pack.puzzles?.length === 1 ? '' : 's'} · ${pack.tag}</span>
+          <span class="text-sm font-semibold ${isPlayable ? 'text-forest-700' : 'text-mute'}">${ctaText}</span>
+        </div>
+      `;
+      if (isPlayable) {
+        div.addEventListener('click', () => startPack(pack));
+      } else if (!pack.isFree) {
+        div.addEventListener('click', () => {
+          alert('Demo only — in the real build, clicking a locked pack would show the Stripe paywall and your subscribe flow. Pricing and plans are managed entirely from the admin panel, no code changes needed.');
+        });
+      }
+      return div;
+    }
+
+    // ============ NAVIGATION ============
+    function goHome() {
+      stopTimer();
+      document.getElementById('view-packs').classList.remove('hidden');
+      document.getElementById('view-puzzle').classList.add('hidden');
+      document.getElementById('view-done').classList.add('hidden');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function startPack(pack) {
+      state.currentPack = pack;
+      state.currentPuzzleIndex = 0;
+      state.correctCount = 0;
+      state.attemptedCount = 0;
+      state.mistakes = [];
+      state.reviewMode = false;
+      state.startTime = Date.now();
+      // Reset _counted flags from any prior run of this pack
+      pack.puzzles.forEach(p => delete p._counted);
+      startTimer();
+
+      document.getElementById('view-packs').classList.add('hidden');
+      document.getElementById('view-puzzle').classList.remove('hidden');
+      document.getElementById('view-done').classList.add('hidden');
+      document.getElementById('pack-title').textContent = pack.name;
+      document.getElementById('pack-meta').textContent = `Lesson ${pack.lessonNumber} · ${pack.tag}`;
+      document.getElementById('puzzle-total').textContent = pack.puzzles.length;
+
+      loadPuzzle();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function reviewMistakes() {
+      if (state.mistakes.length === 0) return;
+      state.reviewMode = true;
+      state.reviewQueue = [...state.mistakes];
+      state.currentPack = {
+        ...state.currentPack,
+        name: state.currentPack.name + ' (Review)',
+        puzzles: state.reviewQueue,
+      };
+      state.currentPuzzleIndex = 0;
+      state.correctCount = 0;
+      state.attemptedCount = 0;
+      state.mistakes = [];
+      state.startTime = Date.now();
+      startTimer();
+
+      document.getElementById('view-packs').classList.add('hidden');
+      document.getElementById('view-puzzle').classList.remove('hidden');
+      document.getElementById('view-done').classList.add('hidden');
+      document.getElementById('pack-title').textContent = state.currentPack.name;
+      document.getElementById('puzzle-total').textContent = state.currentPack.puzzles.length;
+
+      loadPuzzle();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // ============ TIMER ============
+    function startTimer() {
+      stopTimer();
+      state.startTime = Date.now();
+      state.timerInterval = setInterval(() => {
+        const elapsed = Math.floor((Date.now() - state.startTime) / 1000);
+        const m = Math.floor(elapsed / 60);
+        const s = elapsed % 60;
+        document.getElementById('timer').textContent = `${m}:${s.toString().padStart(2, '0')}`;
+      }, 1000);
+    }
+
+    function stopTimer() {
+      if (state.timerInterval) {
+        clearInterval(state.timerInterval);
+        state.timerInterval = null;
+      }
+    }
+
+    // ============ PUZZLE LOADING ============
+    function loadPuzzle() {
+      const puzzle = state.currentPack.puzzles[state.currentPuzzleIndex];
+      if (!puzzle) {
+        finishPack();
+        return;
+      }
+
+      // Update UI
+      document.getElementById('puzzle-num').textContent = state.currentPuzzleIndex + 1;
+      document.getElementById('progress-text').textContent = `${state.attemptedCount} / ${state.currentPack.puzzles.length}`;
+      const progressPct = (state.attemptedCount / state.currentPack.puzzles.length) * 100;
+      document.getElementById('progress-fill').style.width = `${progressPct}%`;
+
+      // Reset status
+      document.getElementById('status').classList.add('hidden');
+      document.getElementById('explanation').classList.add('hidden');
+      document.getElementById('btn-retry').classList.add('hidden');
+      document.getElementById('btn-next').classList.add('hidden');
+      document.getElementById('btn-show').classList.remove('hidden');
+      state.currentAttemptHadMistake = false;
+
+      document.getElementById('puzzle-prompt').textContent = puzzle.prompt || puzzle.question;
+
+      if (puzzle.type === 'move') {
+        loadMovePuzzle(puzzle);
+      } else if (puzzle.type === 'mc') {
+        loadMCPuzzle(puzzle);
+      }
+    }
+
+    function loadMovePuzzle(puzzle) {
+      document.getElementById('move-puzzle').classList.remove('hidden');
+      document.getElementById('mc-puzzle').classList.add('hidden');
+
+      state.game = new Chess(puzzle.fen);
+      const sideToMove = state.game.turn() === 'w' ? 'White' : 'Black';
+      document.getElementById('puzzle-side').textContent = `${sideToMove} to move`;
+
+      const config = {
+        position: puzzle.fen,
+        draggable: true,
+        orientation: state.game.turn() === 'w' ? 'white' : 'black',
+        pieceTheme: 'https://chessboardjs.com/img/chesspieces/wikipedia/{piece}.png',
+        onDragStart: onDragStart,
+        onDrop: onDrop,
+        onSnapEnd: onSnapEnd,
+      };
+
+      if (state.board) state.board.destroy();
+      state.board = Chessboard('board', config);
+    }
+
+    function loadMCPuzzle(puzzle) {
+      document.getElementById('move-puzzle').classList.add('hidden');
+      document.getElementById('mc-puzzle').classList.remove('hidden');
+
+      // Render board for context (read-only)
+      const game = new Chess(puzzle.fen);
+      const sideToMove = game.turn() === 'w' ? 'White' : 'Black';
+      document.getElementById('puzzle-side').textContent = `${sideToMove} to move`;
+
+      const mcPositionContainer = document.getElementById('mc-position');
+      mcPositionContainer.innerHTML = '<div id="mc-board"></div>';
+      const mcConfig = {
+        position: puzzle.fen,
+        draggable: false,
+        orientation: game.turn() === 'w' ? 'white' : 'black',
+        pieceTheme: 'https://chessboardjs.com/img/chesspieces/wikipedia/{piece}.png',
+      };
+      Chessboard('mc-board', mcConfig);
+
+      // Render question + options
+      document.getElementById('mc-question').textContent = puzzle.question;
+      const optsContainer = document.getElementById('mc-options');
+      optsContainer.innerHTML = '';
+      puzzle.options.forEach((opt, idx) => {
+        const btn = document.createElement('button');
+        btn.className = 'mc-option w-full text-left px-4 py-3.5 rounded-xl border-2 border-ink/10 bg-white font-medium hover:shadow-sm';
+        btn.innerHTML = `<span class="font-display font-700 text-mute mr-3">${String.fromCharCode(65 + idx)}.</span>${opt.text}`;
+        btn.addEventListener('click', () => handleMCAnswer(idx, opt.correct, btn));
+        optsContainer.appendChild(btn);
+      });
+    }
+
+    function handleMCAnswer(idx, isCorrect, btn) {
+      // Disable all options
+      document.querySelectorAll('.mc-option').forEach(el => el.disabled = true);
+
+      if (isCorrect) {
+        btn.classList.add('correct');
+        showStatus(true);
+      } else {
+        btn.classList.add('incorrect');
+        // Highlight correct one
+        const puzzle = state.currentPack.puzzles[state.currentPuzzleIndex];
+        document.querySelectorAll('.mc-option').forEach((el, i) => {
+          if (puzzle.options[i].correct) el.classList.add('correct');
+        });
+        state.currentAttemptHadMistake = true;
+        showStatus(false);
+      }
+    }
+
+    // ============ MOVE VALIDATION ============
+    function onDragStart(source, piece, position, orientation) {
+      // Only allow side-to-move pieces
+      if (state.game.game_over()) return false;
+      if ((state.game.turn() === 'w' && piece.search(/^b/) !== -1) ||
+          (state.game.turn() === 'b' && piece.search(/^w/) !== -1)) {
+        return false;
+      }
+    }
+
+    function onDrop(source, target) {
+      const move = state.game.move({ from: source, to: target, promotion: 'q' });
+      if (move === null) return 'snapback';
+
+      const puzzle = state.currentPack.puzzles[state.currentPuzzleIndex];
+      const attemptedMove = source + target;
+
+      if (attemptedMove === puzzle.solution) {
+        // Correct
+        showStatus(true);
+      } else {
+        // Wrong — undo and let them retry
+        state.game.undo();
+        state.currentAttemptHadMistake = true;
+        setTimeout(() => {
+          state.board.position(state.game.fen());
+        }, 0);
+        showStatus(false);
+        return 'snapback';
+      }
+    }
+
+    function onSnapEnd() {
+      state.board.position(state.game.fen());
+    }
+
+    // ============ STATUS / FEEDBACK ============
+    function showStatus(isCorrect) {
+      const statusEl = document.getElementById('status');
+      const pillEl = document.getElementById('status-pill');
+      const explEl = document.getElementById('explanation');
+      const puzzle = state.currentPack.puzzles[state.currentPuzzleIndex];
+
+      statusEl.classList.remove('hidden');
+      explEl.classList.remove('hidden');
+      explEl.textContent = puzzle.explanation;
+
+      if (isCorrect) {
+        pillEl.className = 'px-4 py-3 rounded-xl font-semibold text-center bg-forest-700/10 text-forest-800 pulse-correct';
+        pillEl.innerHTML = '✓ Correct!';
+        document.getElementById('btn-show').classList.add('hidden');
+        document.getElementById('btn-retry').classList.add('hidden');
+        document.getElementById('btn-next').classList.remove('hidden');
+
+        // Track stats (only count first attempt)
+        if (!state.currentPack.puzzles[state.currentPuzzleIndex]._counted) {
+          state.attemptedCount++;
+          state.currentPack.puzzles[state.currentPuzzleIndex]._counted = true;
+          if (!state.currentAttemptHadMistake) {
+            state.correctCount++;
+          } else {
+            // Add to mistakes for review
+            if (!state.mistakes.find(p => p === state.currentPack.puzzles[state.currentPuzzleIndex])) {
+              state.mistakes.push(state.currentPack.puzzles[state.currentPuzzleIndex]);
+            }
+          }
+        }
+      } else {
+        pillEl.className = 'px-4 py-3 rounded-xl font-semibold text-center bg-danger/10 text-danger pulse-wrong';
+        pillEl.innerHTML = '✗ Not quite — try again, or "Show answer".';
+        document.getElementById('btn-retry').classList.remove('hidden');
+      }
+    }
+
+    function retryPuzzle() {
+      const puzzle = state.currentPack.puzzles[state.currentPuzzleIndex];
+      if (puzzle.type === 'move') {
+        loadMovePuzzle(puzzle);
+      } else {
+        loadMCPuzzle(puzzle);
+      }
+      document.getElementById('status').classList.add('hidden');
+      document.getElementById('btn-retry').classList.add('hidden');
+      document.getElementById('btn-show').classList.remove('hidden');
+    }
+
+    function showAnswer() {
+      const puzzle = state.currentPack.puzzles[state.currentPuzzleIndex];
+      state.currentAttemptHadMistake = true;
+
+      if (puzzle.type === 'move') {
+        // Make the correct move on the board
+        const from = puzzle.solution.substring(0, 2);
+        const to = puzzle.solution.substring(2, 4);
+        state.game = new Chess(puzzle.fen);
+        state.game.move({ from, to, promotion: 'q' });
+        state.board.position(state.game.fen());
+      } else {
+        // Highlight correct option
+        document.querySelectorAll('.mc-option').forEach((el, i) => {
+          el.disabled = true;
+          if (puzzle.options[i].correct) el.classList.add('correct');
+        });
+      }
+      // Mark counted but don't increment correct
+      if (!puzzle._counted) {
+        state.attemptedCount++;
+        puzzle._counted = true;
+        if (!state.mistakes.find(p => p === puzzle)) {
+          state.mistakes.push(puzzle);
+        }
+      }
+      const statusEl = document.getElementById('status');
+      const pillEl = document.getElementById('status-pill');
+      const explEl = document.getElementById('explanation');
+      statusEl.classList.remove('hidden');
+      explEl.classList.remove('hidden');
+      explEl.textContent = puzzle.explanation;
+      pillEl.className = 'px-4 py-3 rounded-xl font-semibold text-center bg-wood/10 text-wood';
+      pillEl.innerHTML = 'Answer revealed';
+      document.getElementById('btn-show').classList.add('hidden');
+      document.getElementById('btn-retry').classList.add('hidden');
+      document.getElementById('btn-next').classList.remove('hidden');
+    }
+
+    function nextPuzzle() {
+      state.currentPuzzleIndex++;
+      if (state.currentPuzzleIndex >= state.currentPack.puzzles.length) {
+        document.getElementById('progress-fill').style.width = '100%';
+        document.getElementById('progress-text').textContent = `${state.attemptedCount} / ${state.currentPack.puzzles.length}`;
+        finishPack();
+      } else {
+        loadPuzzle();
+      }
+    }
+
+    // ============ COMPLETION ============
+    function finishPack() {
+      stopTimer();
+      const elapsed = Math.floor((Date.now() - state.startTime) / 1000);
+      const m = Math.floor(elapsed / 60);
+      const s = elapsed % 60;
+      const accuracy = state.attemptedCount > 0 ? Math.round((state.correctCount / state.attemptedCount) * 100) : 0;
+
+      document.getElementById('stat-correct').textContent = `${state.correctCount}/${state.attemptedCount}`;
+      document.getElementById('stat-accuracy').textContent = `${accuracy}%`;
+      document.getElementById('stat-time').textContent = `${m}:${s.toString().padStart(2, '0')}`;
+
+      const reviewPrompt = document.getElementById('review-mistakes-prompt');
+      if (state.mistakes.length > 0 && !state.reviewMode) {
+        document.getElementById('missed-count').textContent = state.mistakes.length;
+        const promptHeader = reviewPrompt.querySelector('p');
+        promptHeader.innerHTML = `📌 You missed <span id="missed-count">${state.mistakes.length}</span> ${state.mistakes.length === 1 ? 'puzzle' : 'puzzles'}.`;
+        reviewPrompt.classList.remove('hidden');
+      } else {
+        reviewPrompt.classList.add('hidden');
+      }
+
+      // Reset _counted flags so re-running works
+      state.currentPack.puzzles.forEach(p => delete p._counted);
+
+      document.getElementById('view-packs').classList.add('hidden');
+      document.getElementById('view-puzzle').classList.add('hidden');
+      document.getElementById('view-done').classList.remove('hidden');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // ============ START ============
+    document.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>

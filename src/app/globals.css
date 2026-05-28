@@ -1,0 +1,21 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { color-scheme: light; }
+
+html, body { background: #faf6ef; color: #1a1a1a; }
+body { font-family: 'Inter', system-ui, sans-serif; }
+.font-display { font-family: 'Crimson Pro', Georgia, serif; letter-spacing: -0.01em; }
+
+.board-container { max-width: min(520px, 90vw); margin: 0 auto; }
+
+.pulse-correct { animation: pulse-green 0.6s ease-out; }
+.pulse-wrong   { animation: pulse-red   0.6s ease-out; }
+@keyframes pulse-green { 0% { transform: scale(0.95) } 50% { transform: scale(1.05) } 100% { transform: scale(1) } }
+@keyframes pulse-red   { 0%,100% { transform: translateX(0) } 25% { transform: translateX(-4px) } 75% { transform: translateX(4px) } }
+
+.mc-option { transition: all 0.2s ease; }
+.mc-option:hover:not(:disabled) { transform: translateX(4px); border-color: #5a8a4a; }
+.mc-option.correct   { background: #e8f3e0; border-color: #4a7a3a; color: #2a4a1e; }
+.mc-option.incorrect { background: #fce8e8; border-color: #c64545; color: #6a2a2a; }
