@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { getActiveSubscription, getCurrentUser } from '@/lib/auth';
+import { getActiveSubscription, getCurrentProfile, getCurrentUser } from '@/lib/auth';
 import PackFilters from '@/components/PackFilters';
 
 export const dynamic = 'force-dynamic';
@@ -16,7 +16,9 @@ interface PackRow {
 export default async function HomePage({ searchParams }: { searchParams: { topic?: string; category?: string } }) {
   const supabase = createSupabaseServerClient();
   const user = await getCurrentUser();
+  const profile = await getCurrentProfile();
   const sub = await getActiveSubscription();
+  const greetingName = profile?.display_name || (user?.email ? user.email.split('@')[0] : null);
   const isSubscribed = !!sub;
 
   let query = supabase
@@ -45,7 +47,7 @@ export default async function HomePage({ searchParams }: { searchParams: { topic
     <div>
       <section className="px-6 py-10 max-w-6xl mx-auto">
         <p className="text-forest-700 font-medium uppercase tracking-widest text-xs mb-3">
-          {user ? `Welcome back${user.email ? ', ' + user.email.split('@')[0] : ''}` : 'Chess Puzzle Trainer'}
+          {user ? `Welcome back${greetingName ? ', ' + greetingName : ''}` : 'Chess Puzzle Trainer'}
         </p>
         <h1 className="font-display font-bold text-4xl md:text-5xl mb-3">Train sharp tactics, one puzzle at a time.</h1>
         <p className="text-mute text-lg max-w-2xl">
